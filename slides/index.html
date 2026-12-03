@@ -1,0 +1,714 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Seminar 3: Linear Regression</title>
+
+<!-- Formulas: KaTeX, copied into lib/ so the slides work offline -->
+<link rel="stylesheet" href="lib/katex/katex.min.css">
+<script defer src="lib/katex/katex.min.js"></script>
+<script defer src="lib/katex/auto-render.min.js"></script>
+
+<style>
+  /* The same fonts and colours as Seminar 1; the fonts are copied into fonts/ */
+  @font-face { font-family: "Golos Text"; font-weight: 400; src: url("fonts/golos-text-latin-400-normal.woff2") format("woff2"); }
+  @font-face { font-family: "Golos Text"; font-weight: 500; src: url("fonts/golos-text-latin-500-normal.woff2") format("woff2"); }
+  @font-face { font-family: "Golos Text"; font-weight: 600; src: url("fonts/golos-text-latin-600-normal.woff2") format("woff2"); }
+  @font-face { font-family: "Golos Text"; font-weight: 700; src: url("fonts/golos-text-latin-700-normal.woff2") format("woff2"); }
+  @font-face { font-family: "Caveat"; font-weight: 500; src: url("fonts/caveat-latin-500-normal.woff2") format("woff2"); }
+  @font-face { font-family: "Caveat"; font-weight: 700; src: url("fonts/caveat-latin-700-normal.woff2") format("woff2"); }
+
+  :root {
+    --paper: #fbfcfd;
+    --grid: #e6ecf2;
+    --margin: #e8a59d;
+    --ink: #1b2333;
+    --ink-soft: #5b6577;
+    --line: #c3ccd9;
+    --pen: #1d3fa0;          /* handwritten notes: ballpoint blue */
+    --blue: #2a78d6;
+    --blue-pale: #e3eefb;
+    --purple: #8e4fc0;       /* the sample conditional mean, as in the figures */
+    --orange: #e67e22;       /* "your line" in the demo */
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: #e9edf2;
+    color: var(--ink);
+    font-family: "Golos Text", system-ui, "Segoe UI", sans-serif;
+    overflow: hidden;
+  }
+
+  /* ---------- The stage: every slide is drawn on a 1600 x 900 page, scaled to fit the screen ---------- */
+  #deck { position: absolute; left: 50%; top: 50%; width: 1600px; height: 900px; transform-origin: center; }
+  .slide {
+    position: absolute; inset: 0;
+    display: none; flex-direction: column;
+    padding: 70px 140px 70px 110px;
+    background-color: var(--paper);
+    /* a page of a squared exercise book, as in Seminar 1 */
+    background-image:
+      linear-gradient(to right, transparent 1490px, var(--margin) 1490px, var(--margin) 1492px, transparent 1492px),
+      linear-gradient(to right, var(--grid) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--grid) 1px, transparent 1px);
+    background-size: 100% 100%, 40px 40px, 40px 40px;
+    box-shadow: 0 20px 60px -30px rgba(27, 35, 51, 0.45);
+  }
+  .slide.current { display: flex; }
+
+  h1 { margin: 0; font-size: 92px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.05; }
+  h2 { margin: 0 0 36px; font-size: 56px; font-weight: 600; letter-spacing: -0.01em; }
+  p, li { font-size: 32px; line-height: 1.45; }
+  p { margin: 0 0 22px; }
+  ul { margin: 0; padding-left: 1.1em; }
+  li { margin-bottom: 14px; }
+  .soft { color: var(--ink-soft); }
+  .small { font-size: 24px; }
+  .note { font-size: 26px; color: var(--ink-soft); }
+  /* The slide number, bottom right (added by the script below; not on the title slide) */
+  .num { position: absolute; right: 150px; bottom: 36px; font-size: 24px; font-weight: 500; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+  .hand { font-family: "Caveat", cursive; font-weight: 700; color: var(--pen); }
+  .katex { font-size: 1.05em; }
+
+  /* Things that appear one by one: press the right arrow */
+  .step { opacity: 0; transition: opacity 0.25s; }
+  .step.shown { opacity: 1; }
+
+  /* A box for a definition or a theorem */
+  .box { border: 2px solid var(--line); border-radius: 14px; background: white; padding: 22px 30px; margin-bottom: 26px; font-size: 32px; }
+  .box .name { font-size: 24px; font-weight: 600; color: var(--ink-soft); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 6px; }
+  .box p { margin: 0 0 8px; font-size: inherit; }
+  .box p:last-child { margin-bottom: 0; }
+  .box .katex-display { margin: 6px 0; }
+
+  /* Slide 1 */
+  .title { justify-content: center; }
+  .title .kicker { font-size: 28px; font-weight: 500; color: var(--ink-soft); margin-bottom: 28px; }
+  .title h1 { margin-bottom: 70px; }
+  .title .author { border-top: 2px solid var(--line); padding-top: 26px; max-width: 1250px; }
+  .title .name { font-size: 44px; font-weight: 700; margin: 0 0 6px; }
+  .title .job { font-size: 32px; color: var(--ink); margin: 0; }
+
+  /* Section dividers */
+  .part { justify-content: center; }
+  .part .kicker { font-size: 28px; font-weight: 500; color: var(--ink-soft); margin-bottom: 20px; }
+
+  /* Text on the left, a figure on the right */
+  .side { display: grid; grid-template-columns: 1fr auto; gap: 40px; align-items: start; }
+  .side img { display: block; }
+
+  /* Two boxes side by side */
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; max-width: 1300px; }
+  .two .box { margin-bottom: 0; }
+
+  .tag { display: inline-block; font-size: 24px; font-weight: 600; border-radius: 8px; padding: 2px 12px; }
+  .tag.versicolor { background: var(--blue-pale); color: #174a8c; }
+  .tag.virginica { background: #efe5f8; color: #5e2d8a; }
+
+  .big-formula { font-size: 40px; margin: 10px 0 30px; }
+  .key { font-weight: 700; color: var(--blue); }
+
+  /* Part B: trap questions, as in Seminar 1 */
+  .question { font-size: 36px; line-height: 1.45; max-width: 1250px; margin-bottom: 30px; }
+  .trap { font-family: "Caveat", cursive; font-weight: 700; color: var(--pen); font-size: 40px; }
+  /* Part C */
+  .tag.setosa { background: #e2f3ea; color: #1d6b48; }
+  table.data { align-self: flex-start; border-collapse: collapse; font-size: 28px; margin: 6px 0 26px; background: white; }
+  table.data th, table.data td { border: 2px solid var(--line); padding: 8px 26px; text-align: right; font-variant-numeric: tabular-nums; }
+  table.data th { font-weight: 600; color: var(--ink-soft); font-size: 24px; }
+  .button {
+    display: inline-block; align-self: flex-start;
+    font-size: 40px; font-weight: 600; color: white; text-decoration: none;
+    background: var(--blue); border-radius: 14px; padding: 22px 46px;
+  }
+  .button:hover, .button:focus-visible { background: var(--pen); outline: none; }
+  .reading { padding: 14px 26px; margin-bottom: 16px; }
+  .reading a { color: var(--blue); font-weight: 600; }
+  .reading .when { margin-top: 4px; }
+  ol { margin: 0 0 16px; padding-left: 1.3em; }
+  ul.tight li { font-size: 28px; margin-bottom: 8px; line-height: 1.4; }
+  @media (prefers-reduced-motion: reduce) { .step { transition: none; } }
+  @media print { .step { opacity: 1; } }
+</style>
+<style>
+  /* Seminar 3 additions */
+  table.map { border-collapse: collapse; font-size: 25px; background: white; }
+  table.map th, table.map td { border: 2px solid var(--line); padding: 12px 20px; text-align: left; vertical-align: middle; }
+  table.map th { font-size: 22px; font-weight: 600; color: var(--ink-soft); }
+  table.map td.row { font-weight: 600; font-size: 23px; color: var(--ink); }
+  table.map .ref { display: block; font-size: 18px; color: var(--ink-soft); margin-top: 4px; }
+  .three { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 26px; }
+  .three .box { margin-bottom: 0; }
+  .big-number { font-size: 46px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .purple { color: var(--purple); }
+</style>
+</head>
+<body>
+<div id="deck">
+
+  <!-- 1. Title -->
+  <section class="slide title">
+    <div class="kicker">Probability Theory for CS &middot; Seminar 3</div>
+    <h1>Linear Regression</h1>
+    <div class="author">
+      <p class="name">Belal Alashqar</p>
+      <p class="job">PhD student, Phystech School of Applied Mathematics and Computer Science</p>
+    </div>
+  </section>
+
+  <!-- 2. Part A -->
+  <section class="slide part">
+    <div class="kicker">Part A</div>
+    <h1>The regression problem</h1>
+  </section>
+
+  <!-- 3. The hook -->
+  <section class="slide">
+    <h2>Guess the rebounds</h2>
+    <div class="side">
+      <div style="max-width:680px">
+        <p>NBA players, seasons 1996&ndash;97 to 2020&ndash;21: <b>11,700</b> rows, one per player and season.</p>
+        <p>For each row: the <b>height</b> (cm) and the <b>rebounds per game</b>.</p>
+        <div class="box step" style="margin-top:16px">
+          <div class="name">Question</div>
+          <p>A player is <b>210.82 cm</b> tall. How many rebounds per game do you expect?</p>
+        </div>
+        <p class="step note">Three answers by the end of Part C: one that ignores the height, one that is a curve, and one that is a line.</p>
+        <p class="small soft" style="margin-top:18px">Data: NBA players dataset, Kaggle (justinas/nba-players-data).</p>
+      </div>
+      <img src="img/nba-rebounds.png" alt="Scatter plot of 11,700 NBA rows: height from 160 to 231 cm against rebounds per game from 0 to 16; taller players tend to have more rebounds, with a lot of spread" style="width:700px">
+    </div>
+  </section>
+
+  <!-- 4. Regression -->
+  <section class="slide">
+    <h2>Regression</h2>
+    <p>Estimate a quantity of interest, the <span class="key">response</span>, from observed variables, the <span class="key">features</span>.</p>
+    <ul>
+      <li>\(\tilde{y}\): the response, a random variable. Here: the rebounds.</li>
+      <li>\(\tilde{x}\): the feature, a random variable. Here: the height. (Today one feature; Part D: many.)</li>
+      <li class="step">An <b>estimator</b> is a deterministic function \(h\): we estimate \(\tilde{y}\) by \(h(\tilde{x})\).</li>
+    </ul>
+    <div class="two step" style="max-width:1340px; margin-top:20px">
+      <div class="box">
+        <div class="name">Definition: mean squared error (MSE)</div>
+        <p class="small">For random variables, when we know their distribution:</p>
+        \[\mathrm{MSE} := \mathbb{E}\left[\big(\tilde{y} - h(\tilde{x})\big)^2\right].\]
+      </div>
+      <div class="box">
+        <div class="name">Definition: residual sum of squares (RSS)</div>
+        <p class="small">For data: \(n\) pairs \((x_1, y_1), \dots, (x_n, y_n)\):</p>
+        \[\mathrm{RSS} := \sum_{i=1}^{n} \big(y_i - h(x_i)\big)^2.\]
+      </div>
+    </div>
+    <p class="step">Both measure how far the estimates are from the responses. <b>Smaller is better.</b></p>
+  </section>
+
+  <!-- 5. Recall -->
+  <section class="slide">
+    <h2>Recall: variance, covariance, correlation</h2>
+    <p>\(\mu_{\tilde{x}} = \mathbb{E}[\tilde{x}]\) and \(\mu_{\tilde{y}} = \mathbb{E}[\tilde{y}]\) are the means.</p>
+    <div class="box" style="max-width:1300px">
+      \[\operatorname{Var}[\tilde{x}] := \mathbb{E}\big[(\tilde{x} - \mu_{\tilde{x}})^2\big] = \mathbb{E}[\tilde{x}^2] - \mu_{\tilde{x}}^2, \qquad \sigma_{\tilde{x}} := \sqrt{\operatorname{Var}[\tilde{x}]},\]
+      \[\operatorname{Cov}[\tilde{x}, \tilde{y}] := \mathbb{E}\big[(\tilde{x} - \mu_{\tilde{x}})(\tilde{y} - \mu_{\tilde{y}})\big] = \mathbb{E}[\tilde{x}\tilde{y}] - \mu_{\tilde{x}}\mu_{\tilde{y}},\]
+      \[s(\tilde{x}) := \frac{\tilde{x} - \mu_{\tilde{x}}}{\sigma_{\tilde{x}}} \ \text{ (standardized: mean 0, variance 1)},\]
+      \[\rho_{\tilde{x},\tilde{y}} := \frac{\operatorname{Cov}[\tilde{x}, \tilde{y}]}{\sigma_{\tilde{x}}\,\sigma_{\tilde{y}}} = \mathbb{E}\big[s(\tilde{x})\,s(\tilde{y})\big].\]
+    </div>
+    <ul>
+      <li class="step"><b>Correlation coefficient</b> of standardized variables (mean 0, variance 1): simply \(\rho_{\tilde{x},\tilde{y}} = \mathbb{E}[\tilde{x}\tilde{y}]\).</li>
+      <li class="step">\(-1 \le \rho_{\tilde{x},\tilde{y}} \le 1\). &nbsp;\(\rho &gt; 0\): positively correlated; \(\rho &lt; 0\): negatively correlated; \(\rho = 0\): uncorrelated. What it measures: Part B.</li>
+    </ul>
+  </section>
+
+  <!-- 6. Two worlds -->
+  <section class="slide">
+    <h2>Two worlds</h2>
+    <div class="two">
+      <div class="box">
+        <div class="name">Random variables</div>
+        <p>We know the distribution of \(\tilde{x}\) and \(\tilde{y}\).</p>
+        <p>Score: the <b>MSE</b>.</p>
+        <p class="soft">Tools: \(\mu_{\tilde{x}}\), \(\sigma_{\tilde{x}}^2\), \(\operatorname{Cov}[\tilde{x}, \tilde{y}]\), \(\rho_{\tilde{x},\tilde{y}}\).</p>
+      </div>
+      <div class="box step">
+        <div class="name">Data</div>
+        <p>We have \(n\) pairs \((x_1, y_1), \dots, (x_n, y_n)\); \(X := \{x_1, \dots, x_n\}\), \(Y := \{y_1, \dots, y_n\}\).</p>
+        <p>Score: the <b>RSS</b>.</p>
+        <p class="soft">Tools: \(m(X)\), \(v(X)\), \(c(X, Y)\), \(\rho_{X,Y}\) (Part C).</p>
+      </div>
+    </div>
+    <p class="step" style="margin-top:28px">Every result today comes <span class="key">twice</span>: once for random variables, once for data. Same proof, same formula.</p>
+  </section>
+
+  <!-- 7. The best constant -->
+  <section class="slide">
+    <h2>Warm-up: the best constant</h2>
+    <p>Ignore the feature: estimate \(\tilde{y}\) by one number \(\alpha\).</p>
+    <div style="max-width:1300px">
+      <div class="box" style="margin-bottom:16px">
+        <div class="name">Theorem (random variables)</div>
+        \[\mathbb{E}[\tilde{y}] = \arg\min_{\alpha \in \mathbb{R}} \mathbb{E}\big[(\tilde{y} - \alpha)^2\big].\]
+        <p class="soft small">Proof: \(\mathbb{E}[(\tilde{y} - \alpha)^2] = \alpha^2 - 2\alpha\,\mathbb{E}[\tilde{y}] + \mathbb{E}[\tilde{y}^2]\); the derivative \(2(\alpha - \mathbb{E}[\tilde{y}])\) is 0 at \(\alpha = \mathbb{E}[\tilde{y}]\); the second derivative is \(2 > 0\).</p>
+      </div>
+      <div class="box step" style="margin-bottom:0">
+        <div class="name">Theorem (data)</div>
+        \[m(Y) = \arg\min_{\alpha} \sum_{i=1}^{n} (y_i - \alpha)^2, \qquad m(Y) := \frac{1}{n}\sum_{i=1}^{n} y_i.\]
+        <p class="soft small">The same proof: the derivative is \(2n\big(\alpha - m(Y)\big)\).</p>
+      </div>
+    </div>
+    <p class="step" style="margin-top:24px"><b>NBA:</b> \(m(Y) = 3.57\) rebounds per game. First answer to the question: <b>3.57</b>, whatever the height.</p>
+  </section>
+
+  <!-- 8. The best estimator of all -->
+  <section class="slide">
+    <h2>The best estimator of all</h2>
+    <p>Use the feature: for each value \(x\), take the best constant <b>among the cases with \(\tilde{x} = x\)</b>.</p>
+    <div class="box" style="max-width:1300px">
+      <div class="name">Definition: conditional mean function</div>
+      <p>\(\mu_{\tilde{y}\mid\tilde{x}}(x)\): the mean of \(\tilde{y}\), computed with the conditional distribution of \(\tilde{y}\) given \(\tilde{x} = x\).</p>
+      <p class="soft small">Other books write \(\mathbb{E}[\tilde{y} \mid \tilde{x} = x]\).</p>
+    </div>
+    <div class="box step" style="max-width:1300px">
+      <div class="name">Theorem: minimum MSE (MMSE) estimator</div>
+      <p>Among <b>all</b> estimators \(h(\tilde{x})\) of \(\tilde{y}\), the conditional mean \(\mu_{\tilde{y}\mid\tilde{x}}(\tilde{x})\) has the smallest MSE:</p>
+      \[\mu_{\tilde{y}\mid\tilde{x}}(\tilde{x}) = \arg\min_{h(\tilde{x})} \mathbb{E}\big[(\tilde{y} - h(\tilde{x}))^2\big].\]
+    </div>
+    <p class="step note">Proof idea: \(\mathbb{E}[(\tilde{y} - h(\tilde{x}))^2] = \mathbb{E}[(\tilde{y} - \mu_{\tilde{y}\mid\tilde{x}}(\tilde{x}))^2] + \mathbb{E}[(\mu_{\tilde{y}\mid\tilde{x}}(\tilde{x}) - h(\tilde{x}))^2]\) (the cross term is 0, by iterated expectation), and the second term is \(\ge 0\).</p>
+  </section>
+
+  <!-- 9. From data: the sample conditional mean -->
+  <section class="slide">
+    <h2>From data: average by height</h2>
+    <div class="side">
+      <div style="max-width:660px">
+        <p>The heights repeat (30 values). For a height \(x\):</p>
+        <ul>
+          <li>\(Y_x\): the rebounds of the \(n_x\) rows with \(x_i = x\).</li>
+        </ul>
+        <div class="box">
+          <div class="name">Sample conditional mean</div>
+          \[\widehat{m}_{\tilde{y}\mid\tilde{x}}(x) := \frac{1}{n_x}\sum_{y \in Y_x} y.\]
+        </div>
+        <p class="step">At \(x = 210.82\) cm: \(n_x = 992\) rows, average <b>5.40</b> rebounds. Second answer: <b class="purple">5.40</b>.</p>
+      </div>
+      <img src="img/nba-condmean.png" alt="The NBA scatter plot with a purple curve: the average rebounds for each height, rising from about 2 at 175 cm to about 5.4 at 211 cm, with some wiggles at the tallest heights" style="width:700px">
+    </div>
+  </section>
+
+  <!-- 10. The catch -->
+  <section class="slide">
+    <h2>The catch: many features</h2>
+    <p>The conditional mean is optimal, but it is <span class="key">intractable to compute</span> unless the number of features is very small.</p>
+    <ul>
+      <li class="step">Example: estimate a user's rating (1 to 5) of one movie from the ratings of <b>100 other movies</b>.</li>
+      <li class="step">We need an average for every possible list of 100 ratings: \(5^{100} &gt; 10^{68}\) lists.</li>
+      <li class="step">A new user almost surely has a list nobody had before: no data to average.</li>
+    </ul>
+    <p class="step" style="margin-top:20px">This is the <b>curse of dimensionality</b>. The way out: allow only simple estimators. <span class="key">Lines.</span></p>
+  </section>
+
+  <!-- 11. Part B -->
+  <section class="slide part">
+    <div class="kicker">Part B</div>
+    <h1>The best line</h1>
+    <p class="soft" style="font-size:34px; margin-top:24px">and what correlation has to do with it</p>
+  </section>
+
+  <!-- 12. Standardized: rho is the best slope -->
+  <section class="slide">
+    <h2>Correlation is the best slope</h2>
+    <div class="box" style="max-width:1300px">
+      <div class="name">Theorem</div>
+      <p><b>Assume:</b> \(\tilde{x}\) and \(\tilde{y}\) have mean 0 and variance 1. <b>Then</b> the best scaling factor for \(\tilde{y} \approx \beta\tilde{x}\) is the correlation coefficient:</p>
+      \[\rho_{\tilde{x},\tilde{y}} = \mathbb{E}[\tilde{x}\tilde{y}] = \arg\min_{\beta} \mathbb{E}\big[(\tilde{y} - \beta\tilde{x})^2\big], \qquad \text{and its MSE is } 1 - \rho_{\tilde{x},\tilde{y}}^2.\]
+    </div>
+    <p class="note" style="margin:0 0 12px"><b>No intercept here:</b> the line \(\beta\tilde{x}\) goes through 0. That costs nothing: with mean 0, the best intercept is \(\mu_{\tilde{y}} - \beta\mu_{\tilde{x}} = 0\) (we prove this formula in "Proof in two steps"). In the original units the intercept comes back: an <b>affine</b> estimator \(\beta\tilde{x} + \alpha\).</p>
+    <p class="step">Proof: \(\mathrm{MSE}(\beta) = \mathbb{E}[\tilde{y}^2] + \beta^2\mathbb{E}[\tilde{x}^2] - 2\beta\,\mathbb{E}[\tilde{x}\tilde{y}] = 1 + \beta^2 - 2\beta\,\rho_{\tilde{x},\tilde{y}}\): a parabola, smallest at \(\beta = \rho_{\tilde{x},\tilde{y}}\).</p>
+    <ul class="step">
+      <li>\(\rho_{\tilde{x},\tilde{y}} = 0\): the line does not help (<b>uncorrelated</b>). The MSE is 1, its largest value.</li>
+      <li>\(\rho_{\tilde{x},\tilde{y}} = \pm 1\): the line is perfect. The MSE is 0.</li>
+    </ul>
+  </section>
+
+  <!-- 13. Five values of rho -->
+  <section class="slide">
+    <h2>Correlation: how well a line fits</h2>
+    <img src="img/correlation.png" alt="Five columns for rho = -0.95, -0.75, 0, 0.75, 0.95. Top: 1,000 samples of standardized jointly Gaussian pairs and the line rho x. Bottom: the residual y minus rho x; it is narrow for rho = -0.95 and 0.95 and wide for rho = 0" style="width:1340px; display:block">
+    <p class="step note" style="margin-top:12px">Top: samples and the best line \(\rho_{\tilde{x},\tilde{y}}\,x\). Bottom: the <b>residual</b> \(y - \rho_{\tilde{x},\tilde{y}}\,x\). The larger \(|\rho_{\tilde{x},\tilde{y}}|\), the smaller the residual.</p>
+  </section>
+
+  <!-- 14. Back to the original units -->
+  <section class="slide">
+    <h2>Back to the original units</h2>
+    <p>Standardize, use the best line, undo: since \(\tilde{y} = \sigma_{\tilde{y}}\,s(\tilde{y}) + \mu_{\tilde{y}}\), we get an <b>affine</b> estimator (a slope and an intercept):</p>
+    <p class="big-formula" style="margin:0 0 10px">\(\tilde{y} \approx \sigma_{\tilde{y}}\,\rho_{\tilde{x},\tilde{y}}\,s(\tilde{x}) + \mu_{\tilde{y}} = \sigma_{\tilde{y}}\,\rho_{\tilde{x},\tilde{y}} \dfrac{\tilde{x} - \mu_{\tilde{x}}}{\sigma_{\tilde{x}}} + \mu_{\tilde{y}}.\)</p>
+    <img src="img/standardize.png" alt="Left: 500 standardized samples and the line s(y) = rho s(x). Right: the same samples in the original units, around x = 6 and y = 4, with the shifted and stretched line" style="width:1000px; display:block">
+    <p class="note" style="margin:6px 0 0">Made-up numbers: \(\mu_{\tilde{x}} = 6\), \(\sigma_{\tilde{x}} = 0.5\), \(\mu_{\tilde{y}} = 4\), \(\sigma_{\tilde{y}} = 2\), \(\rho_{\tilde{x},\tilde{y}} = 0.8\).</p>
+  </section>
+
+  <!-- 15. Linear MMSE -->
+  <section class="slide">
+    <h2>The best line: linear MMSE estimator</h2>
+    <div class="box" style="max-width:1300px">
+      <div class="name">Theorem</div>
+      <p>For random variables \(\tilde{x}\), \(\tilde{y}\) with \(\sigma_{\tilde{x}} &gt; 0\), the affine estimator with the smallest MSE, \(\displaystyle \beta_{\mathrm{MMSE}}, \alpha_{\mathrm{MMSE}} = \arg\min_{\beta,\alpha} \mathbb{E}\big[(\tilde{y} - \beta\tilde{x} - \alpha)^2\big]\), is</p>
+      \[\ell_{\mathrm{MMSE}}(x) := \beta_{\mathrm{MMSE}}\,x + \alpha_{\mathrm{MMSE}},\]
+      \[\beta_{\mathrm{MMSE}} = \frac{\operatorname{Cov}[\tilde{x}, \tilde{y}]}{\sigma_{\tilde{x}}^2} = \frac{\rho_{\tilde{x},\tilde{y}}\,\sigma_{\tilde{y}}}{\sigma_{\tilde{x}}}, \qquad \alpha_{\mathrm{MMSE}} = \mu_{\tilde{y}} - \beta_{\mathrm{MMSE}}\,\mu_{\tilde{x}}.\]
+    </div>
+    <p class="step">It is exactly the line of the last slide. "Linear" because the estimator is \(\beta x + \alpha\) (strictly speaking, <b>affine</b>).</p>
+    <p class="step"><b>Covariance or correlation?</b> The same slope, written two ways: \(\operatorname{Cov}[\tilde{x}, \tilde{y}] = \rho_{\tilde{x},\tilde{y}}\,\sigma_{\tilde{x}}\sigma_{\tilde{y}}\).</p>
+  </section>
+
+  <!-- 16. Proof in two steps -->
+  <section class="slide">
+    <h2>Proof in two steps</h2>
+    <p>\(\mathrm{MSE}(\beta, \alpha) := \mathbb{E}\big[(\tilde{y} - \beta\tilde{x} - \alpha)^2\big]\).</p>
+    <ol>
+      <li><b>Fix \(\beta\), find the best \(\alpha\).</b> It is the best constant for \(\tilde{y} - \beta\tilde{x}\): its mean (warm-up!).
+        \[\alpha^*(\beta) = \mathbb{E}[\tilde{y} - \beta\tilde{x}] = \mu_{\tilde{y}} - \beta\mu_{\tilde{x}}.\]</li>
+      <li class="step"><b>Find the best \(\beta\).</b> Put \(\alpha^*(\beta)\) in:
+        \[\mathrm{MSE}(\beta, \alpha^*(\beta)) = \mathbb{E}\Big[\big((\tilde{y} - \mu_{\tilde{y}}) - \beta(\tilde{x} - \mu_{\tilde{x}})\big)^2\Big] = \sigma_{\tilde{y}}^2 + \sigma_{\tilde{x}}^2\beta^2 - 2\operatorname{Cov}[\tilde{x}, \tilde{y}]\,\beta.\]
+        A parabola in \(\beta\): the derivative \(2\big(\sigma_{\tilde{x}}^2\beta - \operatorname{Cov}[\tilde{x}, \tilde{y}]\big)\) is 0 at \(\beta = \operatorname{Cov}[\tilde{x}, \tilde{y}] / \sigma_{\tilde{x}}^2\).</li>
+    </ol>
+  </section>
+
+  <!-- 17. How good is the best line? -->
+  <section class="slide">
+    <h2>How good is the best line?</h2>
+    <div class="box" style="max-width:1100px">
+      <div class="name">Theorem</div>
+      \[\mathbb{E}\big[(\tilde{y} - \ell_{\mathrm{MMSE}}(\tilde{x}))^2\big] = \big(1 - \rho_{\tilde{x},\tilde{y}}^2\big)\,\sigma_{\tilde{y}}^2.\]
+    </div>
+    <ul>
+      <li class="step">\(\sigma_{\tilde{y}}^2\) is the MSE of the best constant \(\mu_{\tilde{y}}\).</li>
+      <li class="step">The line removes a fraction \(\rho_{\tilde{x},\tilde{y}}^2\) of it: \(\rho_{\tilde{x},\tilde{y}}^2\) is the fraction of the variance of \(\tilde{y}\) that is <b>explained linearly</b> by \(\tilde{x}\).</li>
+      <li class="step">NBA, rebounds: \(\rho_{X,Y} = 0.42\), so the line removes only \(0.42^2 \approx 18\%\) of the error of the constant.</li>
+    </ul>
+  </section>
+
+  <!-- 18. Line vs the best of all -->
+  <section class="slide">
+    <h2>The best line vs the best of all</h2>
+    <div class="side">
+      <div style="max-width:760px">
+    <p>The conditional mean is the best of <b>all</b> estimators; the best line is the best of the <b>affine</b> ones. So</p>
+    <p class="big-formula">MSE of \(\ell_{\mathrm{MMSE}}\) \(\ \ge\ \) MSE of \(\mu_{\tilde{y}\mid\tilde{x}}\).</p>
+    <ul>
+      <li class="step"><b>Example:</b> estimate how many cats a person has from how many dogs they have. MSE 0.759 for the best line, 0.756 for the conditional mean: almost the same.</li>
+      <li class="step"><b>Question:</b> when is the line exactly as good as the best of all? <span class="key">When the data are Gaussian.</span></li>
+    </ul>
+      </div>
+      <figure class="step" style="margin:0; width:520px">
+        <img src="img/gaussian-line.png" alt="Jointly Gaussian samples with rho = 0.75: the purple dots of the sample conditional mean lie on the blue line 0.75 x" style="width:520px">
+        <figcaption class="small soft">Gaussian, \(\rho_{\tilde{x},\tilde{y}} = 0.75\): the sample conditional mean (dots) sits on the best line.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <!-- 19. Gaussian -->
+  <section class="slide">
+    <h2>Gaussian: the line is the best of all</h2>
+    <div>
+      <div style="max-width:1340px">
+        <div class="box" style="font-size:26px; margin-bottom:12px">
+          <div class="name">Recall: a 2D Gaussian vector</div>
+          <p>Let \((\tilde{x}, \tilde{y})\) be a Gaussian random vector with means \(\mu_{\tilde{x}}, \mu_{\tilde{y}}\), standard deviations \(\sigma_{\tilde{x}}, \sigma_{\tilde{y}} &gt; 0\) and correlation coefficient \(-1 &lt; \rho_{\tilde{x},\tilde{y}} &lt; 1\). Given \(\tilde{x} = x\), \(\tilde{y}\) is Gaussian with</p>
+          \[\text{mean } \ \mu_{\tilde{y}} + \sigma_{\tilde{y}}\,\rho_{\tilde{x},\tilde{y}}\frac{x - \mu_{\tilde{x}}}{\sigma_{\tilde{x}}} \qquad \text{and variance } \ \big(1 - \rho_{\tilde{x},\tilde{y}}^2\big)\,\sigma_{\tilde{y}}^2.\]
+        </div>
+        <div class="box step" style="font-size:26px; margin-bottom:8px">
+          <div class="name">Theorem</div>
+          <p>Under the same assumptions, \(\mu_{\tilde{y}\mid\tilde{x}}(x) = \ell_{\mathrm{MMSE}}(x)\): the conditional mean function <b>is</b> the best line.</p>
+        </div>
+        <ol style="font-size:26px">
+          <li class="step">By the recall, \(\mu_{\tilde{y}\mid\tilde{x}}(x)\) is the mean above: an <b>affine</b> function of \(x\).</li>
+          <li class="step">It is the best of all estimators, so no affine estimator beats it: it <b>is</b> the best line \(\ell_{\mathrm{MMSE}}\). (Same formula as before!)</li>
+          <li class="step">Bonus: the variance around the line, \((1 - \rho_{\tilde{x},\tilde{y}}^2)\,\sigma_{\tilde{y}}^2\), is the MSE of the best line.</li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <!-- 20. Part C -->
+  <section class="slide part">
+    <div class="kicker">Part C</div>
+    <h1>From random variables to data</h1>
+    <p class="soft" style="font-size:34px; margin-top:24px">Ordinary least squares</p>
+  </section>
+
+  <!-- 21. The sample statistics -->
+  <section class="slide">
+    <h2>The sample statistics</h2>
+    <p>Data: \((x_1, y_1), \dots, (x_n, y_n)\), \(X := \{x_1, \dots, x_n\}\), \(Y := \{y_1, \dots, y_n\}\).</p>
+    <div class="box" style="max-width:1300px">
+      \[m(X) := \frac{1}{n}\sum_{i=1}^{n} x_i, \qquad v(X) := \frac{1}{n - 1}\sum_{i=1}^{n} \big(x_i - m(X)\big)^2,\]
+      \[c(X, Y) := \frac{1}{n - 1}\sum_{i=1}^{n} \big(x_i - m(X)\big)\big(y_i - m(Y)\big), \qquad \rho_{X,Y} := \frac{c(X, Y)}{\sqrt{v(X)\,v(Y)}}.\]
+    </div>
+    <p class="step">The data versions of \(\mu_{\tilde{x}}\), \(\sigma_{\tilde{x}}^2\), \(\operatorname{Cov}[\tilde{x}, \tilde{y}]\) and \(\rho_{\tilde{x},\tilde{y}}\). We divide by \(n - 1\), not \(n\) (unbiased estimates); for the slope it makes no difference, as we will see.</p>
+  </section>
+
+  <!-- 22. OLS -->
+  <section class="slide">
+    <h2>Two ways to a line from data</h2>
+    <div class="two" style="max-width:1340px">
+      <div class="box">
+        <div class="name">Way 1: plug in</div>
+        <p>In \(\ell_{\mathrm{MMSE}}\), replace \(\mu\), \(\sigma^2\), \(\operatorname{Cov}\) by \(m\), \(v\), \(c\).</p>
+      </div>
+      <div class="box">
+        <div class="name">Way 2: least squares</div>
+        <p>Take the line \(h(x) = \beta x + \alpha\) with the smallest RSS:</p>
+        \[\mathrm{RSS}(\beta, \alpha) := \sum_{i=1}^{n} (y_i - \beta x_i - \alpha)^2.\]
+      </div>
+    </div>
+    <div class="box step" style="max-width:1340px; margin-top:16px">
+      <div class="name">Theorem: simple linear regression via ordinary least squares (OLS)</div>
+      <p>If \(v(X) &gt; 0\), the two ways give <b>the same line</b>:</p>
+      \[\ell_{\mathrm{OLS}}(x) := \beta_{\mathrm{OLS}}\,x + \alpha_{\mathrm{OLS}},\]
+      \[\beta_{\mathrm{OLS}} = \frac{c(X, Y)}{v(X)} = \rho_{X,Y}\sqrt{\frac{v(Y)}{v(X)}}, \qquad \alpha_{\mathrm{OLS}} = m(Y) - \beta_{\mathrm{OLS}}\,m(X).\]
+      <p class="soft small">Proof: the two steps of Part B, with sums instead of means. (The \(\frac{1}{n-1}\) in \(c\) and \(v\) cancels.)</p>
+    </div>
+  </section>
+
+  <!-- 23. OLS is also maximum likelihood -->
+  <section class="slide">
+    <h2>OLS is also maximum likelihood</h2>
+    <p><b>Seminar 2:</b> labels 0 or 1 &rarr; a Bernoulli model &rarr; maximize the likelihood &rarr; logistic regression.</p>
+    <p class="step" style="margin-bottom:8px"><b>Today:</b> a model for the responses. The features \(x_1, \dots, x_n\) are fixed numbers, and</p>
+    <div class="box step" style="max-width:1300px">
+      \[\tilde{y}_i = \beta x_i + \alpha + \tilde{z}_i, \qquad \tilde{z}_1, \dots, \tilde{z}_n \text{ independent, Gaussian, mean 0, variance } \sigma_{\tilde{z}}^2.\]
+      <p class="small">So \(\tilde{y}_i\) is Gaussian with mean \(\beta x_i + \alpha\): &nbsp;\(f_{\tilde{y}_i}(y_i) = \dfrac{1}{\sqrt{2\pi\sigma_{\tilde{z}}^2}} \exp\!\Big(-\dfrac{(y_i - \beta x_i - \alpha)^2}{2\sigma_{\tilde{z}}^2}\Big)\).</p>
+    </div>
+    <p class="step">The data are independent, so the log-likelihood is a sum of logs:</p>
+    <p class="step big-formula" style="margin:0; font-size:32px">\(\log \mathcal{L}(\beta, \alpha) = \displaystyle\sum_{i=1}^{n} \log f_{\tilde{y}_i}(y_i) = -n\log\sqrt{2\pi\sigma_{\tilde{z}}^2} \; - \; \frac{\mathrm{RSS}(\beta, \alpha)}{2\sigma_{\tilde{z}}^2}.\)</p>
+    <p class="step">The first term does not depend on \(\beta, \alpha\). So <span class="key">maximizing the likelihood = minimizing the RSS</span>: the maximum-likelihood line is the OLS line.</p>
+  </section>
+
+  <!-- 24. Worked example -->
+  <section class="slide">
+    <h2>By hand: five points</h2>
+    <div class="side">
+      <div style="max-width:760px">
+        <table class="data">
+          <tr><th>\(x_i\)</th><td>1</td><td>2</td><td>3</td><td>4</td><td>5</td></tr>
+          <tr><th>\(y_i\)</th><td>2</td><td>3</td><td>5</td><td>4</td><td>6</td></tr>
+          <tr class="step"><th>\(x_i - m(X)\)</th><td>&minus;2</td><td>&minus;1</td><td>0</td><td>1</td><td>2</td></tr>
+          <tr class="step"><th>\(y_i - m(Y)\)</th><td>&minus;2</td><td>&minus;1</td><td>1</td><td>0</td><td>2</td></tr>
+        </table>
+        <p class="step">\(m(X) = 3\), \(m(Y) = 4\); &nbsp;\(v(X) = \frac{4+1+0+1+4}{4} = 2.5\); &nbsp;\(c(X, Y) = \frac{4+1+0+0+4}{4} = 2.25\).</p>
+        <p class="step">\(\beta_{\mathrm{OLS}} = \dfrac{2.25}{2.5} = 0.9\), &nbsp;\(\alpha_{\mathrm{OLS}} = 4 - 0.9 \cdot 3 = 1.3\).</p>
+        <p class="step">RSS: \(0.04 + 0.01 + 1 + 0.81 + 0.04 = 1.9\). The constant \(m(Y) = 4\) has RSS 10.</p>
+      </div>
+      <img class="step" src="img/toy.png" alt="Five black points, the blue line 0.9 x + 1.3, and red vertical segments from each point to the line: the residuals" style="width:560px">
+    </div>
+    <p class="note step" style="margin:8px 0 0">Made-up data. Check: \(1.9 = 10\,(1 - \rho_{X,Y}^2)\) with \(\rho_{X,Y} = 0.9\).</p>
+  </section>
+
+  <!-- 25. Demo -->
+  <section class="slide">
+    <h2>Your turn: fit the line yourself</h2>
+    <p>Drag the line. Watch the RSS. Can you beat ordinary least squares?</p>
+    <a class="button" href="../demo/index.html" target="_blank" rel="noopener">Open the demo &rarr;</a>
+    <p class="small soft" style="margin-top:14px">Opens <code>demo/index.html</code>: the five points of the last slide, or 60 random NBA players.</p>
+  </section>
+
+  <!-- 26. NBA results -->
+  <section class="slide">
+    <h2>Back to the NBA</h2>
+    <img src="img/nba-ols.png" alt="Left: rebounds against height, with the dashed blue OLS line and the purple sample conditional mean, close to each other. Right: assists against height; the OLS line goes down; the purple curve is roughly flat below 190 cm, then goes down" style="width:1150px; display:block">
+    <table class="data step" style="margin-top:10px">
+      <tr><th></th><th>\(\rho_{X,Y}\)</th><th>\(\beta_{\mathrm{OLS}}\)</th><th>\(\alpha_{\mathrm{OLS}}\)</th><th>constant</th><th>OLS line</th><th>cond. mean</th></tr>
+      <tr><th>rebounds</th><td>0.42</td><td>0.1146</td><td>&minus;19.43</td><td>6.19</td><td>5.08</td><td>4.94</td></tr>
+      <tr><th>assists</th><td>&minus;0.46</td><td>&minus;0.0894</td><td>19.75</td><td>3.21</td><td>2.54</td><td>2.41</td></tr>
+    </table>
+    <p class="note step" style="margin:0; max-width:1180px">Last three columns: the average squared error \(\mathrm{RSS}/n\) of the constant \(m(Y)\), the OLS line and the sample conditional mean, on all 11,700 rows.</p>
+  </section>
+
+  <!-- 27. What the NBA tells us -->
+  <section class="slide">
+    <h2>What the NBA tells us</h2>
+    <ul>
+      <li><b>Third answer</b> (the line): at 210.82 cm, \(0.1146 \cdot 210.82 - 19.43 \approx\) <b class="key">4.72</b> rebounds. Constant: 3.57; average by height: 5.40.</li>
+      <li class="step"><b>Rebounds:</b> each extra cm adds about 0.11 rebounds per game, on average.</li>
+      <li class="step"><b>Assists:</b> \(\rho_{X,Y} &lt; 0\): taller players give fewer assists. But below about 190 cm the average is roughly <b>flat</b>: all these players are guards, so height says little about their role. A line cannot bend.</li>
+      <li class="step">The curve wins with one feature (4.94 vs 5.08). With many features we cannot compute it: then the line is what we have.</li>
+    </ul>
+  </section>
+
+  <!-- 28. To the notebooks -->
+  <section class="slide">
+    <h2>To the notebooks</h2>
+    <div style="display:flex; gap:24px; margin-bottom:10px">
+      <a class="button" href="http://localhost:8888/lab/tree/notebooks/problem1.ipynb" target="_blank" rel="noopener">Problem 1 &rarr;</a>
+      <a class="button" href="http://localhost:8888/lab/tree/notebooks/problem2.ipynb" target="_blank" rel="noopener">Problem 2 &rarr;</a>
+    </div>
+    <p class="small soft" style="margin:10px 0 26px">Opens the notebooks in JupyterLab, started in the project folder (port 8888).</p>
+    <ul class="tight">
+      <li><b>Problem 1</b>, simulated data: the best slope is \(\rho_{X,Y}\); five values of \(\rho\); back to the original units; Gaussian data: the conditional mean is the line.</li>
+      <li><b>Problem 2</b>, NBA: OLS from scratch, two ways; the sample conditional mean; constant vs line vs curve; assists.</li>
+    </ul>
+  </section>
+
+  <!-- 29. Part D -->
+  <section class="slide part">
+    <div class="kicker">Part D</div>
+    <h1>How many ways to do OLS?</h1>
+  </section>
+
+  <!-- 30. The map -->
+  <section class="slide">
+    <h2>One map</h2>
+    <table class="map">
+      <tr><th></th><th>Random variables (minimize the MSE)</th><th>Data (minimize the RSS)</th></tr>
+      <tr><td class="row">Best constant</td>
+          <td>\(\mathbb{E}[\tilde{y}]\)</td>
+          <td>\(m(Y)\)</td></tr>
+      <tr class="step"><td class="row">Best of all</td>
+          <td>\(\mu_{\tilde{y}\mid\tilde{x}}(x)\)<span class="ref">MMSE estimator</span></td>
+          <td>\(\widehat{m}_{\tilde{y}\mid\tilde{x}}(x)\)<span class="ref">only for few features</span></td></tr>
+      <tr class="step"><td class="row">Best line, 1 feature</td>
+          <td>\(\beta_{\mathrm{MMSE}} = \dfrac{\operatorname{Cov}[\tilde{x}, \tilde{y}]}{\sigma_{\tilde{x}}^2}\)<span class="ref">linear MMSE</span></td>
+          <td>\(\beta_{\mathrm{OLS}} = \dfrac{c(X, Y)}{v(X)}\)<span class="ref">simple linear regression, OLS</span></td></tr>
+      <tr class="step"><td class="row">Best line, \(d\) features</td>
+          <td>\(\beta_{\mathrm{MMSE}} = \Sigma_{\tilde{x}}^{-1}\Sigma_{\tilde{x}\tilde{y}}\)<span class="ref">linear MMSE</span></td>
+          <td>\(\beta_{\mathrm{OLS}} = \Sigma_X^{-1}\Sigma_{XY}\)<span class="ref">OLS; with centered data \(= (X_{\mathrm{train}}^T X_{\mathrm{train}})^{-1} X_{\mathrm{train}}^T y_{\mathrm{train}}\)</span></td></tr>
+    </table>
+    <p class="step" style="margin-top:20px">Left column: what we want. Right column: what we can compute. <b>OLS approximates the linear MMSE estimator.</b> For every line: \(\alpha = (\text{mean of } y) - \beta^T(\text{mean of } x)\).</p>
+  </section>
+
+  <!-- 31. d features -->
+  <section class="slide">
+    <h2>Many features: divide by a matrix</h2>
+    <p>\(\tilde{x}\) is now a random vector of \(d\) features; the estimator is \(\beta^T x + \alpha\), \(\beta \in \mathbb{R}^d\).</p>
+    <ul>
+      <li>\(\Sigma_{\tilde{x}}\): the covariance matrix of the features, entries \(\operatorname{Cov}[\tilde{x}[j], \tilde{x}[k]]\).</li>
+      <li>\(\Sigma_{\tilde{x}\tilde{y}}\): the cross-covariance vector, entries \(\operatorname{Cov}[\tilde{x}[j], \tilde{y}]\).</li>
+    </ul>
+    <div class="box" style="max-width:1300px; margin-top:14px">
+      <p>If \(\Sigma_{\tilde{x}}\) is invertible: \(\ \beta_{\mathrm{MMSE}} = \Sigma_{\tilde{x}}^{-1}\Sigma_{\tilde{x}\tilde{y}}\), \(\ \alpha_{\mathrm{MMSE}} = \mu_{\tilde{y}} - \beta_{\mathrm{MMSE}}^T\mu_{\tilde{x}}\). &nbsp;Data: \(\Sigma_X\), \(\Sigma_{XY}\) with \(c(\cdot,\cdot)\).</p>
+    </div>
+    <ul>
+      <li class="step">\(d = 1\): \(\Sigma_{\tilde{x}} = [\sigma_{\tilde{x}}^2]\), a \(1 \times 1\) matrix, and its inverse is \(1/\sigma_{\tilde{x}}^2\). <b>"Dividing by the variance" and "multiplying by the inverse covariance matrix" are the same thing.</b></li>
+      <li class="step">Why the inverse? If the features are uncorrelated, \(\Sigma_{\tilde{x}}\) is diagonal and the estimator is the <b>sum of the 1-feature estimators</b>. If they are correlated, \(\Sigma_{\tilde{x}}^{-1}\) corrects for it.</li>
+    </ul>
+  </section>
+
+  <!-- 32. Matrix form -->
+  <section class="slide">
+    <h2>The matrix form</h2>
+    <p>Design matrix \(X_{\mathrm{train}}\): \(n \times d\), row \(i\) is \(x_i^T\). Response vector \(y_{\mathrm{train}} = (y_1, \dots, y_n)\).</p>
+    <div class="box" style="max-width:1300px">
+      <div class="name">Lemma (centered data)</div>
+      <p><b>Assume</b> the features and the responses have sample mean 0. <b>Then</b></p>
+      \[\Sigma_X = \frac{1}{n-1}X_{\mathrm{train}}^T X_{\mathrm{train}}, \qquad \Sigma_{XY} = \frac{1}{n-1}X_{\mathrm{train}}^T y_{\mathrm{train}},\]
+      \[\text{so} \qquad \beta_{\mathrm{OLS}} = \Sigma_X^{-1}\Sigma_{XY} = \big(X_{\mathrm{train}}^T X_{\mathrm{train}}\big)^{-1} X_{\mathrm{train}}^T y_{\mathrm{train}}.\]
+    </div>
+    <ul>
+      <li class="step">The \(\frac{1}{n-1}\) cancels. \(X_{\mathrm{train}}^T X_{\mathrm{train}}\) is <b>not</b> the covariance matrix: it is \((n-1)\) times it, and only for centered data.</li>
+      <li class="step">\(d = 1\), centered: \(\beta_{\mathrm{OLS}} = \dfrac{\sum_i x_i y_i}{\sum_i x_i^2} = \dfrac{c(X, Y)}{v(X)}\). The same formula again.</li>
+    </ul>
+  </section>
+
+  <!-- 33. Summary -->
+  <section class="slide">
+    <h2>Summary</h2>
+    <ul>
+      <li>Regression: estimate the response \(\tilde{y}\) from the features \(\tilde{x}\); score: the MSE (data: the RSS).</li>
+      <li class="step">The best estimator is the <b>conditional mean</b> \(\mu_{\tilde{y}\mid\tilde{x}}\). With many features we cannot compute it, so we use the <b>best line</b>.</li>
+      <li class="step">The best line needs only means, variances and the covariance. For standardized variables its slope is \(\rho_{\tilde{x},\tilde{y}}\): <b>correlation measures how well a line fits</b>, and the line removes a fraction \(\rho_{\tilde{x},\tilde{y}}^2\) of the error of the best constant.</li>
+      <li class="step">For Gaussian data the best line <b>is</b> the conditional mean. With Gaussian noise, OLS <b>is</b> maximum likelihood, as logistic regression in Seminar 2.</li>
+      <li class="step"><b>OLS</b> = the same formula with sample statistics = the line with the smallest RSS. \(\operatorname{Cov}/\operatorname{Var}\), \(c/v\), \(\Sigma_X^{-1}\Sigma_{XY}\), \((X_{\mathrm{train}}^T X_{\mathrm{train}})^{-1} X_{\mathrm{train}}^T y_{\mathrm{train}}\): one formula.</li>
+    </ul>
+  </section>
+
+  <!-- 34. Further reading -->
+  <section class="slide">
+    <h2>Further reading</h2>
+    <div class="box reading">
+      <div class="name">This seminar follows this book</div>
+      <p><a href="https://www.ps4ds.net/" target="_blank" rel="noopener">Fernandez-Granda, <i>Probability and Statistics for Data Science</i> (free preprint, notebooks, videos)</a></p>
+      <p class="when">Read sections 7.8.3, 8.1&ndash;8.4 and 12.1. Videos: <a href="https://www.youtube.com/watch?v=_OfsQhRjmuI" target="_blank" rel="noopener">simple linear regression</a>, <a href="https://www.youtube.com/watch?v=_2NbDYyuCL0" target="_blank" rel="noopener">nonlinear regression</a>, <a href="https://www.youtube.com/watch?v=OLlJlBRyA9A" target="_blank" rel="noopener">correlation for standardized variables</a>.</p>
+    </div>
+    <div class="box reading">
+      <div class="name">The next step</div>
+      <p><a href="https://www.statlearning.com/" target="_blank" rel="noopener"><i>An Introduction to Statistical Learning, with Python</i></a></p>
+      <p class="when">Chapter 3, "Linear Regression": section 3.1 (pp. 70&ndash;80) is today's seminar; then its Python lab.</p>
+    </div>
+    <div class="box reading">
+      <div class="name">More</div>
+      <p class="when">Least squares = maximum likelihood: <a href="https://udlbook.github.io/udlbook/" target="_blank" rel="noopener">Prince, <i>Understanding Deep Learning</i></a>, section 5.3 (pp. 61&ndash;63). &nbsp;Play: <a href="https://seeing-theory.brown.edu/" target="_blank" rel="noopener">Seeing Theory</a> (the regression chapter) and this seminar's demo, <code>demo/index.html</code>.</p>
+    </div>
+  </section>
+
+</div>
+
+<script>
+// ---------------------------------------------------------------- The slide engine (the same as Seminar 1)
+//
+// Keys:  right arrow, space, Page Down = next step or next slide
+//        left arrow, Page Up = back one slide        Home / End = first / last slide
+//        F = full screen
+// The address ends with #N, the number of the slide on screen (1, 2, 3, ...).
+
+const slides = [...document.querySelectorAll(".slide")];
+let current = 0;
+
+// Number every slide except the title slide: "n / m", n = the same number as #N in the address, m = the number of slides
+slides.forEach((s, k) => {
+  if (k === 0) return;
+  const num = document.createElement("div");
+  num.className = "num";
+  num.textContent = `${k + 1} / ${slides.length}`;
+  s.appendChild(num);
+});
+
+// The page is 1600 x 900: scale it to fit the window
+function fit() {
+  const scale = Math.min(window.innerWidth / 1600, window.innerHeight / 900);
+  document.getElementById("deck").style.transform = `translate(-50%, -50%) scale(${scale})`;
+}
+
+// Show slide n. With all = true, all its steps are shown (used when going back).
+function show(n, all = false) {
+  current = Math.max(0, Math.min(slides.length - 1, n));
+  slides.forEach((s, k) => s.classList.toggle("current", k === current));
+  slides[current].querySelectorAll(".step").forEach(el => el.classList.toggle("shown", all));
+  history.replaceState(null, "", "#" + (current + 1));
+}
+
+function next() {
+  const hidden = slides[current].querySelector(".step:not(.shown)");
+  if (hidden) hidden.classList.add("shown");     // first reveal the next step...
+  else if (current < slides.length - 1) show(current + 1);   // ...then go to the next slide
+}
+
+function back() { if (current > 0) show(current - 1, true); }
+
+document.addEventListener("keydown", event => {
+  if (["ArrowRight", " ", "PageDown"].includes(event.key)) { event.preventDefault(); next(); }
+  if (["ArrowLeft", "PageUp"].includes(event.key)) { event.preventDefault(); back(); }
+  if (event.key === "Home") show(0);
+  if (event.key === "End") show(slides.length - 1, true);
+  if (event.key === "f") document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+});
+
+// A click anywhere (except on a link) also goes forward
+document.addEventListener("click", event => { if (!event.target.closest("a")) next(); });
+
+window.addEventListener("resize", fit);
+window.addEventListener("hashchange", () => show(parseInt(location.hash.slice(1), 10) - 1 || 0, true));
+
+fit();
+show((parseInt(location.hash.slice(1), 10) || 1) - 1, true);
+
+// Formulas: \( ... \) inside a line, \[ ... \] on their own line
+window.addEventListener("DOMContentLoaded", () => {
+  renderMathInElement(document.body, {
+    delimiters: [{ left: "\\[", right: "\\]", display: true }, { left: "\\(", right: "\\)", display: false }],
+  });
+});
+</script>
+</body>
+</html>

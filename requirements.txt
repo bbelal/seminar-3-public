@@ -1,0 +1,9 @@
+# Python libraries for Seminar 3.
+# Install them with:  pip install -r requirements.txt
+# Tested with Python 3.13 and these versions (older versions were not tested).
+# No machine-learning library: OLS is written from scratch.
+
+numpy>=2.5           # arrays; the sample statistics and OLS from scratch
+pandas>=3.0          # reading the NBA data
+matplotlib>=3.11     # plots in the notebooks
+jupyterlab>=4.0      # to open and run the notebooks

@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Seminar 3 demo: fit the line yourself</title>
+<style>
+  /* The same fonts and colours as the slides; the fonts are in ../slides/fonts/ */
+  @font-face { font-family: "Golos Text"; font-weight: 400; src: url("../slides/fonts/golos-text-latin-400-normal.woff2") format("woff2"); }
+  @font-face { font-family: "Golos Text"; font-weight: 600; src: url("../slides/fonts/golos-text-latin-600-normal.woff2") format("woff2"); }
+  @font-face { font-family: "Golos Text"; font-weight: 700; src: url("../slides/fonts/golos-text-latin-700-normal.woff2") format("woff2"); }
+  :root {
+    --paper: #fbfcfd; --grid: #e6ecf2; --ink: #1b2333; --ink-soft: #5b6577; --line: #c3ccd9;
+    --blue: #2a78d6; --purple: #8e4fc0; --red: #c0392b; --gray: #9aa3b2; --orange: #e67e22;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #e9edf2; color: var(--ink); font-family: "Golos Text", system-ui, "Segoe UI", sans-serif; }
+  main { max-width: 1280px; margin: 24px auto; background: var(--paper); border-radius: 14px; padding: 28px 36px 30px;
+         box-shadow: 0 20px 60px -30px rgba(27, 35, 51, 0.45); }
+  h1 { margin: 0 0 4px; font-size: 34px; }
+  .sub { margin: 0 0 18px; color: var(--ink-soft); font-size: 18px; }
+  .layout { display: grid; grid-template-columns: 1fr 330px; gap: 26px; align-items: start; }
+  svg { width: 100%; height: auto; background: white; border: 2px solid var(--line); border-radius: 12px; touch-action: none; user-select: none; }
+  .panel { font-size: 17px; }
+  .box { background: white; border: 2px solid var(--line); border-radius: 12px; padding: 14px 18px; margin-bottom: 14px; }
+  .box .name { font-size: 13px; font-weight: 600; color: var(--ink-soft); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 6px; }
+  .big { font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .row { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; margin: 3px 0; }
+  .you { color: var(--orange); font-weight: 600; }
+  .best { color: var(--blue); font-weight: 600; }
+  .mean { color: var(--purple); font-weight: 600; }
+  button { font: inherit; font-size: 16px; font-weight: 600; border: 2px solid var(--line); background: white; color: var(--ink);
+           border-radius: 10px; padding: 8px 12px; margin: 0 6px 8px 0; cursor: pointer; }
+  button.on { background: var(--blue); border-color: var(--blue); color: white; }
+  .hint { color: var(--ink-soft); font-size: 15px; line-height: 1.45; margin: 6px 0 0; }
+  .handle { cursor: ns-resize; }
+  .verdict { margin-top: 6px; font-weight: 600; min-height: 1.4em; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Fit the line yourself</h1>
+  <p class="sub">Drag the two <span class="you">orange handles</span>. Can you find the line with the smallest residual sum of squares?</p>
+
+  <div class="layout">
+    <svg id="plot" viewBox="0 0 900 600" aria-label="Scatter plot of the data with a line you can move"></svg>
+
+    <div class="panel">
+      <div class="box">
+        <div class="name">Data</div>
+        <button id="data-toy" class="on">5 made-up points</button>
+        <button id="data-nba">60 NBA players</button>
+        <p class="hint" id="data-note"></p>
+      </div>
+
+      <div class="box">
+        <div class="name">Your line</div>
+        <div id="your-formula" class="you" style="font-size:19px"></div>
+        <div class="name" style="margin-top:10px">Your RSS</div>
+        <div class="big you" id="your-rss"></div>
+        <div class="verdict" id="verdict"></div>
+      </div>
+
+      <div class="box">
+        <div class="name">Show</div>
+        <button id="show-res" class="on">residuals</button>
+        <button id="show-mean">best constant m(Y)</button>
+        <button id="show-ols">OLS line</button>
+        <div id="compare"></div>
+      </div>
+
+      <button id="reset">Start again</button>
+      <p class="hint">RSS(&beta;, &alpha;) = the sum of (y<sub>i</sub> &minus; &beta;x<sub>i</sub> &minus; &alpha;)<sup>2</sup>: the red segments, squared and added up.</p>
+    </div>
+  </div>
+</main>
+
+<script src="nba-sample.js"></script>
+<script>
+// ------------------------------------------------------------------ The data
+const DATASETS = {
+  toy: {
+    points: [[1, 2], [2, 3], [3, 5], [4, 4], [5, 6]],          // the made-up worked example of the slides
+    xmin: 0, xmax: 6, ymin: 0, ymax: 8, xlabel: "x", ylabel: "y", digits: 2,
+    note: "The worked example of the slides. By hand: OLS line 0.9x + 1.3, RSS = 1.9.",
+  },
+  nba: {
+    points: NBA_SAMPLE,                                          // 60 random rows of the NBA data
+    xmin: 170, xmax: 230, ymin: 0, ymax: 12, xlabel: "height (cm)", ylabel: "rebounds per game", digits: 3,
+    note: "60 random rows of the NBA data (NBA players dataset, Kaggle): height and rebounds per game.",
+  },
+};
+
+// ------------------------------------------------------------------ The statistics: sample means, covariance, variance; the OLS line
+const mean = a => a.reduce((s, t) => s + t, 0) / a.length;
+function ols(points) {
+  const xs = points.map(p => p[0]), ys = points.map(p => p[1]);
+  const mx = mean(xs), my = mean(ys);
+  let cxy = 0, vx = 0;
+  for (const [x, y] of points) { cxy += (x - mx) * (y - my); vx += (x - mx) ** 2; }   // the factors 1/(n-1) cancel
+  const beta = cxy / vx;
+  return { beta, alpha: my - beta * mx, my };
+}
+const rss = (points, beta, alpha) => points.reduce((s, [x, y]) => s + (y - beta * x - alpha) ** 2, 0);
+
+// ------------------------------------------------------------------ Drawing
+const svg = document.getElementById("plot");
+const W = 900, H = 600, L = 80, R = 30, T = 30, B = 70;         // the plot area inside the picture
+let data, state;                                                // the current dataset; the two handles
+
+const px = x => L + (x - data.xmin) / (data.xmax - data.xmin) * (W - L - R);
+const py = y => H - B - (y - data.ymin) / (data.ymax - data.ymin) * (H - T - B);
+const yOf = pyv => data.ymin + (H - B - pyv) / (H - T - B) * (data.ymax - data.ymin);
+const el = (tag, attrs, text) => {
+  const e = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (text !== undefined) e.textContent = text;
+  return e;
+};
+
+// The line goes through the two handles: (xa, ya) and (xb, yb), with xa and xb fixed
+function yourLine() {
+  const beta = (state.yb - state.ya) / (state.xb - state.xa);
+  return { beta, alpha: state.ya - beta * state.xa };
+}
+
+function fmt(v, d) { return (Math.round(v * 10 ** d) / 10 ** d).toString().replace("-", "\u2212"); }
+function formula(beta, alpha, d) {
+  const sign = alpha < 0 ? "−" : "+";
+  return `y = ${fmt(beta, d + 1)}·x ${sign} ${fmt(Math.abs(alpha), d)}`;
+}
+
+function draw() {
+  svg.innerHTML = "";
+  const best = ols(data.points);
+  const mine = yourLine();
+
+  // grid and axes
+  const xstep = data.xmax - data.xmin > 20 ? 10 : 1, ystep = data.ymax - data.ymin > 10 ? 2 : 1;
+  for (let x = data.xmin; x <= data.xmax + 1e-9; x += xstep) {
+    svg.append(el("line", { x1: px(x), x2: px(x), y1: py(data.ymin), y2: py(data.ymax), stroke: "#e6ecf2" }));
+    svg.append(el("text", { x: px(x), y: H - B + 26, "text-anchor": "middle", "font-size": 16, fill: "#5b6577" }, x));
+  }
+  for (let y = data.ymin; y <= data.ymax + 1e-9; y += ystep) {
+    svg.append(el("line", { x1: px(data.xmin), x2: px(data.xmax), y1: py(y), y2: py(y), stroke: "#e6ecf2" }));
+    svg.append(el("text", { x: L - 12, y: py(y) + 5, "text-anchor": "end", "font-size": 16, fill: "#5b6577" }, y));
+  }
+  svg.append(el("text", { x: (L + W - R) / 2, y: H - 18, "text-anchor": "middle", "font-size": 19, fill: "#1b2333" }, data.xlabel));
+  svg.append(el("text", { x: 22, y: (T + H - B) / 2, "text-anchor": "middle", "font-size": 19, fill: "#1b2333",
+                          transform: `rotate(-90 22 ${(T + H - B) / 2})` }, data.ylabel));
+
+  const clip = (beta, alpha, color, dash, width) =>
+    svg.append(el("line", { x1: px(data.xmin), y1: py(beta * data.xmin + alpha), x2: px(data.xmax), y2: py(beta * data.xmax + alpha),
+                            stroke: color, "stroke-width": width, "stroke-dasharray": dash || "" }));
+
+  if (state.showMean) clip(0, best.my, "#8e4fc0", "10 7", 3);
+  if (state.showOls) clip(best.beta, best.alpha, "#2a78d6", "", 4);
+
+  // residuals of your line
+  if (state.showRes) for (const [x, y] of data.points)
+    svg.append(el("line", { x1: px(x), x2: px(x), y1: py(y), y2: py(mine.beta * x + mine.alpha), stroke: "#c0392b", "stroke-width": 2.5 }));
+
+  // the points
+  const r = data.points.length > 20 ? 5 : 8;
+  for (const [x, y] of data.points)
+    svg.append(el("circle", { cx: px(x), cy: py(y), r, fill: "#1b2333", "fill-opacity": data.points.length > 20 ? 0.55 : 1 }));
+
+  // your line and its two handles
+  clip(mine.beta, mine.alpha, "#e67e22", "", 4);
+  for (const k of ["a", "b"]) {
+    const h = el("circle", { cx: px(state["x" + k]), cy: py(state["y" + k]), r: 14, fill: "#e67e22", stroke: "white", "stroke-width": 3, class: "handle" });
+    h.addEventListener("pointerdown", ev => { state.drag = k; svg.setPointerCapture(ev.pointerId); });
+    svg.append(h);
+  }
+
+  // the numbers
+  const d = data.digits;
+  const yours = rss(data.points, mine.beta, mine.alpha), bestRss = rss(data.points, best.beta, best.alpha);
+  const meanRss = rss(data.points, 0, best.my);
+  document.getElementById("your-formula").textContent = formula(mine.beta, mine.alpha, d);
+  document.getElementById("your-rss").textContent = fmt(yours, 2);
+  const extra = (yours / bestRss - 1) * 100;
+  document.getElementById("verdict").textContent =
+    !state.showOls ? "" : extra < 0.5 ? "As good as OLS!" : `${fmt(extra, 1)}% above the smallest RSS`;
+  let html = "";
+  if (state.showMean) html += `<div class="row"><span class="mean">m(Y) = ${fmt(best.my, d)}</span><span>RSS ${fmt(meanRss, 2)}</span></div>`;
+  if (state.showOls) html += `<div class="row"><span class="best">${formula(best.beta, best.alpha, d)}</span><span>RSS ${fmt(bestRss, 2)}</span></div>`;
+  document.getElementById("compare").innerHTML = html;
+}
+
+// ------------------------------------------------------------------ Interaction
+svg.addEventListener("pointermove", ev => {
+  if (!state.drag) return;
+  const box = svg.getBoundingClientRect();
+  const yPix = (ev.clientY - box.top) / box.height * H;                       // the pointer, in picture coordinates
+  state["y" + state.drag] = Math.max(data.ymin, Math.min(data.ymax, yOf(yPix)));
+  draw();
+});
+svg.addEventListener("pointerup", () => { state.drag = null; });
+
+function load(name) {
+  data = DATASETS[name];
+  const span = data.xmax - data.xmin, mid = (data.ymin + data.ymax) / 2;
+  state = { xa: data.xmin + 0.15 * span, xb: data.xmin + 0.85 * span, ya: mid + 0.15 * (data.ymax - data.ymin),
+            yb: mid - 0.25 * (data.ymax - data.ymin), drag: null,
+            showRes: state ? state.showRes : true, showMean: false, showOls: false };
+  document.getElementById("data-note").textContent = data.note;
+  document.getElementById("data-toy").classList.toggle("on", name === "toy");
+  document.getElementById("data-nba").classList.toggle("on", name === "nba");
+  document.getElementById("show-mean").classList.remove("on");
+  document.getElementById("show-ols").classList.remove("on");
+  draw();
+}
+
+function toggle(id, key) {
+  document.getElementById(id).addEventListener("click", e => { state[key] = !state[key]; e.target.classList.toggle("on", state[key]); draw(); });
+}
+toggle("show-res", "showRes");
+toggle("show-mean", "showMean");
+toggle("show-ols", "showOls");
+let current = "toy";
+document.getElementById("data-toy").addEventListener("click", () => load(current = "toy"));
+document.getElementById("data-nba").addEventListener("click", () => load(current = "nba"));
+document.getElementById("reset").addEventListener("click", () => load(current));
+load("toy");
+</script>
+</body>
+</html>
